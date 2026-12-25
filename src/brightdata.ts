@@ -109,6 +109,61 @@ export async function bdBrowserApiFetch(url: string, timeoutMs = config.metaFetc
   }
 }
 
+export interface GoogleTransparency {
+  domain: string;
+  url: string;
+  /** Google's own estimate as it prints it, e.g. "~900" or "~2K"; null when the page showed none. */
+  adsEstimate: string | null;
+  verifiedAdvertisers: string[];
+  creativeUrls: string[];
+}
+
+/**
+ * 25 Dec 2026 (Elena: "we need Meta ads and Google ads for Atlas"): Google's own Ads Transparency Center for ONE
+ * advertiser website, opened with the same Scraping Browser the Meta path uses (Web Unlocker answers "this endpoint
+ * is not supported" for this host). The Center cannot be searched by topic and shows ads as image previews, so this
+ * is a per-advertiser signal (verified by Google, how many ads, links to real ads), never ad text. Bright Data often
+ * answers "no_peers" on the first try; paced retries recovered it in every 25 Dec test. About 3 MB a page.
+ */
+export async function bdGoogleTransparency(domain: string, region = 'US'): Promise<GoogleTransparency | null> {
+  const url = `https://adstransparency.google.com/?region=${region}&domain=${encodeURIComponent(domain)}&hl=en`;
+  let html: string | null = null;
+  for (let attempt = 0; attempt < 3 && !html; attempt++) {
+    if (attempt) await sleep(15_000);
+    html = await bdBrowserApiFetch(url, 90_000);
+  }
+  if (!html) return null;
+  const text = html
+    .replace(/<script[\s\S]*?<\/script>/g, ' ')
+    .replace(/<style[\s\S]*?<\/style>/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ');
+  const est = text.match(/(~\s?[\d.,]+\s?[KkM]?)\s+ads?\b/);
+  // The advertiser list sits between the format filter and "See all ads": "Name Verified Name Verified …".
+  const a = text.indexOf('All formats');
+  const b = a >= 0 ? text.indexOf('See all ads', a) : -1;
+  const verifiedAdvertisers =
+    a >= 0 && b > a
+      ? text
+          .slice(a + 'All formats'.length, b)
+          .split(/\bVerified\b/)
+          .slice(0, -1) // the piece after the last "Verified" is not a verified name
+          .map((s) => s.replace(/arrow_drop_down|videocam|text_fields|image/g, ' ').replace(/\s+/g, ' ').trim())
+          .filter((s) => s.length >= 2 && s.length <= 80)
+          .slice(0, 5)
+      : [];
+  const creativeUrls = [
+    ...new Set(
+      [...html.matchAll(/\/advertiser\/(AR\d+)\/creative\/(CR\d+)/g)].map(
+        (m) => `https://adstransparency.google.com/advertiser/${m[1]}/creative/${m[2]}?region=${region}&hl=en`,
+      ),
+    ),
+  ].slice(0, 6);
+  return { domain, url, adsEstimate: est ? est[1].replace(/\s+/g, '') : null, verifiedAdvertisers, creativeUrls };
+}
+
 /**
  * Meta Ad Library fetch chain: Scraping Browser zone → unlocker render → plain fetch.
  * Callers should retry (see capture.ts).

@@ -20,11 +20,11 @@
  *       node dist/capture.js solar      (one vertical id)
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, appendFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, appendFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { hasBrightData, config } from './config.js';
-import { bdAdLibraryDiscover, bdMetaAdLibraryFetch, bdSerpAds, htmlToText } from './brightdata.js';
+import { bdAdLibraryDiscover, bdMetaAdLibraryFetch, bdSerpAds, htmlToText, bdGoogleTransparency, hasBrightDataBrowser } from './brightdata.js';
 import { metaApiSearchAds } from './meta-api.js';
 import { llmJson } from './llm.js';
 import {
@@ -164,6 +164,7 @@ async function captureVertical(
   let written = 0;
   let dupes = 0;
   const capturedAt = new Date().toISOString();
+  const metaLinks: string[] = []; // where this lane's Meta ads send people: the advertisers looked up on Google below
 
   // Sources: Meta spine (all queries) + Google Ads Transparency (best-effort, first
   // query only so a slow/thin Google scrape never blocks the Meta capture).
@@ -225,6 +226,7 @@ async function captureVertical(
       await sleep(config.metaFetchPauseMs);
     }
     ads = ads.filter((a) => a && typeof a.copy === 'string' && a.copy.trim().length > 8);
+    if (src.platform === 'meta') for (const a of ads) if (a.landingUrl) metaLinks.push(String(a.landingUrl));
     found += ads.length;
 
     for (const a of ads) {
@@ -257,7 +259,73 @@ async function captureVertical(
       written++;
     }
   }
+  // Best-effort and additive: a Google failure never touches the Meta capture above.
+  await recordGooglePresence(v.id, snapshotDate, metaLinks).catch((e) =>
+    console.warn(`  [${v.id}] google-transparency skipped:`, (e as Error).message),
+  );
   return { found, written, dupes };
+}
+
+// Hosts that are platforms, not the advertiser's own site: Google's library has nothing to say about them.
+const NOT_AN_ADVERTISER = /(^|\.)(facebook\.com|fb\.me|fb\.com|instagram\.com|messenger\.com|whatsapp\.com|wa\.me|youtube\.com|youtu\.be|google\.com|linktr\.ee|skool\.com|bit\.ly|tiktok\.com|apple\.com|play\.google\.com)$/i;
+const GOOGLE_PRESENCE = join(DATA_DIR, 'google-presence.json');
+const GOOGLE_PER_LANE = Number(process.env.WHITESPACE_GOOGLE_PER_LANE ?? 3);
+
+/**
+ * 25 Dec 2026 (Elena): Meta AND Google for Atlas. For the lane's top advertiser websites (by how many of this week's
+ * Meta ads point to them), read Google's Ads Transparency Center: verified by Google? how many ads? links to them.
+ * A site checked in the last 6 days is reused, never bought twice. WHITESPACE_GOOGLE_PER_LANE=0 turns it off.
+ * Written to data/google-presence.json (latest per lane, read by /api/atlas) + one history line in .jsonl.
+ */
+async function recordGooglePresence(vertical: string, snapshotDate: string, links: string[]): Promise<void> {
+  if (!GOOGLE_PER_LANE || !hasBrightDataBrowser()) return;
+  const count = new Map<string, number>();
+  for (const l of links) {
+    try {
+      const host = new URL(l).hostname.replace(/^www\./, '').toLowerCase();
+      if (host && !NOT_AN_ADVERTISER.test(host)) count.set(host, (count.get(host) || 0) + 1);
+    } catch { /* not a URL */ }
+  }
+  const top = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, GOOGLE_PER_LANE).map(([d]) => d);
+  if (!top.length) {
+    console.log(`  [${vertical}] google-transparency: no advertiser website in this week's Meta ads`);
+    return;
+  }
+  let store: Record<string, { snapshot_date: string; checked_at: string; sites: Array<Record<string, unknown>> }> = {};
+  try { if (existsSync(GOOGLE_PRESENCE)) store = JSON.parse(readFileSync(GOOGLE_PRESENCE, 'utf8')); } catch { store = {}; }
+  const recent = new Map<string, Record<string, unknown>>();
+  for (const lane of Object.values(store)) {
+    for (const s of lane.sites || []) {
+      if (Date.now() - Date.parse(String(s.checked_at || '')) < 6 * 86_400_000) recent.set(String(s.domain), s);
+    }
+  }
+  const sites: Array<Record<string, unknown>> = [];
+  for (const d of top) {
+    const hit = recent.get(d);
+    if (hit) { sites.push(hit); continue; }
+    const g = await bdGoogleTransparency(d);
+    if (!g) { console.warn(`  [${vertical}] google-transparency: ${d} did not load`); continue; }
+    sites.push({ ...g, meta_ads: count.get(d) || 0, checked_at: new Date().toISOString() });
+    console.log(`  [${vertical}] google-transparency: ${d} → ${g.adsEstimate ?? 'no'} Google ads · ${g.verifiedAdvertisers.length} verified advertiser(s)`);
+  }
+  store[vertical] = { snapshot_date: snapshotDate, checked_at: new Date().toISOString(), sites };
+  writeFileSync(GOOGLE_PRESENCE, JSON.stringify(store, null, 1));
+  appendFileSync(join(DATA_DIR, 'google-presence.jsonl'), JSON.stringify({ vertical, snapshot_date: snapshotDate, sites }) + '\n');
+}
+
+/** Run the Google step alone for an existing snapshot (no Meta re-capture): `node dist/capture.js --google-only`. */
+export async function backfillGooglePresence(snapshotDate: string): Promise<void> {
+  const byLane = new Map<string, string[]>();
+  for (const line of readFileSync(JSONL, 'utf8').split('\n')) {
+    if (!line.includes(snapshotDate)) continue;
+    try {
+      const r = JSON.parse(line) as { snapshot_date: string; platform: string; vertical: string; landing_url: string | null };
+      if (r.snapshot_date === snapshotDate && r.platform === 'meta' && r.landing_url) {
+        byLane.set(r.vertical, [...(byLane.get(r.vertical) || []), r.landing_url]);
+      }
+    } catch { /* skip */ }
+  }
+  for (const [lane, links] of byLane) await recordGooglePresence(lane, snapshotDate, links);
 }
 
 /** Slug for ad-hoc verticals typed in the UI (not in seed list). Re-exported for API consumers. */
@@ -293,6 +361,11 @@ async function main() {
   if (orphanSync > 0) console.log(`ATLAS CAPTURE · synced ${orphanSync} tracked vertical(s) from captures.jsonl`);
 
   const snapshotDate = panamaDate();
+  if (process.argv[2] === '--google-only') {
+    // 25 Dec 2026: Google step alone on an existing snapshot (date = argv[3] or today), no Meta re-capture.
+    await backfillGooglePresence(process.argv[3]?.trim() || snapshotDate);
+    return;
+  }
   const only = process.argv[2]?.trim();
   const targets = orderVerticals(only ? getCaptureTargets(only) : getCaptureTargets());
   if (targets.length === 0) {

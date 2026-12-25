@@ -265,6 +265,11 @@ app.get('/api/atlas', async (req, res) => {
     if (existsSync(p)) out.brief = JSON.parse(readFileSync(p, 'utf8'));
   } catch { /* ignore */ }
   try {
+    // 25 Dec 2026: Google Ads Transparency check for each lane's top advertisers (written by capture.ts).
+    const p = join(DATA_DIR, 'google-presence.json');
+    if (existsSync(p)) out.google_presence = JSON.parse(readFileSync(p, 'utf8'));
+  } catch { /* ignore */ }
+  try {
     const p = join(DATA_DIR, 'concepts.json');
     if (existsSync(p)) out.concepts = enrichConceptTracking(JSON.parse(readFileSync(p, 'utf8')) as Record<string, unknown>);
   } catch { /* ignore */ }

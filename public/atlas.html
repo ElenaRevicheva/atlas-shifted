@@ -212,6 +212,7 @@
           <div><div class="k" id="heroConfK"></div><div class="v" id="heroConf">—</div></div>
           <div style="grid-column:1/-1"><div class="k" id="heroWhyK"></div><div class="v" id="heroWhy">—</div></div>
           <div style="grid-column:1/-1"><div class="k" id="heroActK"></div><div class="v" id="heroActV"></div></div>
+          <div style="grid-column:1/-1"><div class="k" id="heroGoogleK"></div><div class="v" id="heroGoogle" style="font-size:14px">—</div></div>
         </div>
         <div class="btnrow">
           <button type="button" class="btn" id="heroView"></button>
@@ -385,7 +386,7 @@ en:{
   tagline:'Stop chasing the ad everyone is already running. <b>Atlas reads the live ad market every week, spots the emotional angle opening before the crowd</b>, and ships <b>test-ready creative — copy + image + video</b> — to get there first.',
   heroCta:'Track my market →', heroHow:'See how it works ↓',
   tickPublic:'Public ad data only', tickMomentum:'Detects momentum, never guesses the future',
-  heroLab:'Today’s move', heroVertK:'Lane', heroRecK:'Latest reading', heroConfK:'Confidence', heroWhyK:'Reason', heroActK:'Action', heroActV:'—',
+  heroLab:'Today’s move', heroVertK:'Lane', heroRecK:'Latest reading', heroConfK:'Confidence', heroWhyK:'Reason', heroActK:'Action', heroActV:'—', heroGoogleK:'Same advertisers on Google', googleNone:'Not checked on Google yet for this lane.', googleAds:'Google ads', googleVer:'verified by Google', googleSee:'see on Google',
   lanesNote:'Lanes: AIdeazz’s own service markets plus US-market demos.',
   boardH:'Which ad angles are opening, which are crowded.', boardLede:'Click a lane for its evidence.',
   moreIntel:'What nobody else shows',
@@ -457,7 +458,7 @@ es:{
   tagline:'Deja de perseguir el anuncio que todos ya publican. <b>Atlas lee el mercado publicitario en vivo cada semana, detecta el ángulo emocional que se abre antes que la multitud</b>, y entrega <b>creativos listos para probar — copy + imagen + video</b> — para llegar primero.',
   heroCta:'Seguir mi mercado →', heroHow:'Ver cómo funciona ↓',
   tickPublic:'Solo datos públicos', tickMomentum:'Detecta impulso, nunca adivina el futuro',
-  heroLab:'La jugada de hoy', heroVertK:'Carril', heroRecK:'Última lectura', heroConfK:'Confianza', heroWhyK:'Razón', heroActK:'Acción', heroActV:'—',
+  heroLab:'La jugada de hoy', heroVertK:'Carril', heroRecK:'Última lectura', heroConfK:'Confianza', heroWhyK:'Razón', heroActK:'Acción', heroActV:'—', heroGoogleK:'Los mismos anunciantes en Google', googleNone:'Este carril aún no se revisó en Google.', googleAds:'anuncios en Google', googleVer:'verificado por Google', googleSee:'ver en Google',
   lanesNote:'Carriles: los mercados de servicio de AIdeazz más demos del mercado de EE.UU.',
   boardH:'Qué ángulos se abren y cuáles están saturados.', boardLede:'Haz clic en un carril para ver su evidencia.',
   moreIntel:'Lo que nadie más muestra',
@@ -546,7 +547,7 @@ function applyStaticLang(){
   document.title=t('title');
   const set=(id,k,html)=>{const el=$(id); if(el) el[html?'innerHTML':'textContent']=t(k||id);};
   Skin.nav({page:'atlas',lang:LANG,onLang:setLang});
-  ['kicker','heroCta','heroHow','tickPublic','tickMomentum','heroLab','heroVertK','heroRecK','heroConfK','heroWhyK','heroActK','heroView','heroExport','lanesNote','scanEyebrow',
+  ['kicker','heroCta','heroHow','tickPublic','tickMomentum','heroLab','heroVertK','heroRecK','heroConfK','heroWhyK','heroActK','heroGoogleK','heroView','heroExport','lanesNote','scanEyebrow',
    'boardH','boardLede','draftsEyebrow','draftsH','howH','tiersLede','faqEyebrow','faqH','stillQ','finalTrust',
    'secMemory','memNote','exEyebrow','exLede','tiersEyebrow','finalP','finalBtn','fTools','fPortfolio','fFilm',
    'loadRadar','loadConcepts'].forEach(k=>set(k));
@@ -653,7 +654,7 @@ function renderHero(d,vertical){
   const row=brief.verticals.find(v=>v.vertical===vertical);
   $('hero').classList.add('ready');
   if(!row||!row.move){ // a lane without a move: say so, and keep the select so another lane can be picked
-    $('heroRec').textContent='—'; $('heroConf').textContent='—'; $('heroWhy').textContent='—'; $('heroActV').textContent='';
+    $('heroRec').textContent='—'; $('heroConf').textContent='—'; $('heroWhy').textContent='—'; $('heroActV').textContent=''; if($('heroGoogle')) $('heroGoogle').textContent='—';
     showHeroNote(t('heroNoteNone')); return;
   }
   const m=row.move;
@@ -661,6 +662,7 @@ function renderHero(d,vertical){
   $('heroConf').textContent=confLabel(m.score)+' ('+m.score+'/100)';
   $('heroWhy').textContent=trWhy(m.why)||'—';
   $('heroActV').textContent=t(m.state==='ENTER'?'actEnter':m.state==='WATCH'?'actWatch':m.state==='AVOID'?'actAvoid':'actStable');
+  renderGoogle(d,vertical);
   showHeroNote(vertical===GEO&&m.state!=='ENTER'&&vertical===pickDefaultVertical(d)?t('focusLane'):'');
 }
 
@@ -672,6 +674,16 @@ function sparkSvg(history){
 
 function closeDrawer(){ $('drawer').classList.remove('open'); $('overlay').classList.remove('open'); }
 $('drawerClose').onclick=closeDrawer; $('overlay').onclick=closeDrawer;
+// 25 Dec 2026: Google Ads Transparency Center, for this lane's top Meta advertisers (data/google-presence.json).
+function renderGoogle(d,vertical){
+  const el=$('heroGoogle'); if(!el) return;
+  const g=d&&d.google_presence&&d.google_presence[vertical];
+  const sites=(g&&g.sites)||[];
+  if(!sites.length){ el.textContent=t('googleNone'); return; }
+  el.innerHTML=sites.map(s=>'<div><b>'+esc(s.domain)+'</b> · '+(s.adsEstimate?esc(s.adsEstimate)+' '+t('googleAds'):'0 '+t('googleAds'))+
+    ((s.verifiedAdvertisers||[]).length?' · '+t('googleVer')+': '+esc(s.verifiedAdvertisers.slice(0,2).join(', ')):'')+
+    ' · <a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+t('googleSee')+'</a></div>').join('');
+}
 async function openEvidence(vertical, angle, date){
   $('drawer').classList.add('open'); $('overlay').classList.add('open');
   $('drawerTitle').textContent=label(angle);
