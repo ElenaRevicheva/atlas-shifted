@@ -35,30 +35,32 @@ export async function buildContentBrief(args: {
   let out: BriefOut = EMPTY;
   if (top) {
     const { value } = await llmJson<BriefOut>(
-      `You are the content strategist for AIdeazz (founder Elena Revicheva) — a builder of production AI agents and an
-AI marketing engine. Competitors writing about "${vertical}" all crowd the same angles. Here is the WHITESPACE angle
+      `You are a content strategist for a business in this market (25 Dec 2026, Elena: the free scan is used by visitors, so it
+never writes as AIdeazz or as her). Competitors writing about "${vertical}" all crowd the same angles. Here is the WHITESPACE angle
 nobody is publishing yet:
 
 ANGLE: ${top.angle}
 WHY IT WINS: ${top.rationale}
 EMOTION TO OWN: ${top.emotion}
 
-Produce a content package that lands this angle across AIdeazz channels. Return ONLY JSON:
+Produce a content package the business can publish on its own channels. Return ONLY JSON:
 {
   "blog": {
-    "title": "an SEO+AEO blog title for aideazz.xyz / Dev.to",
+    "title": "an SEO+AEO blog title for the business's own website",
     "targetKeyword": "the primary keyword to rank for",
     "outline": ["4-7 section headings"],
     "aeoHint": "one note on schema / answer-engine framing (FAQPage, HowTo, direct-answer intro)"
   },
   "social": {
-    "linkedin": "a LinkedIn post (founder voice, 3-5 short paragraphs, no hashtags spam)",
+    "linkedin": "a LinkedIn post in the business owner's voice (3-5 short paragraphs, no hashtags spam, no signature)",
     "instagram": "an Instagram caption (punchy, 1-3 lines + a soft CTA)",
     "xThreadHook": "the first post of an X thread that earns the click"
   },
   "hubspotCampaignAngle": "one line naming this campaign angle for the HubSpot hub"
 }
-Keep it true to a credible technical founder — concrete, no hype, no false claims.`,
+Concrete, no hype. You know nothing about this business: never invent its name, founder, clients, results, numbers,
+timelines or case studies, and never name AIdeazz. Where a real fact is needed, write a bracketed placeholder such as
+[your result] or [a client example] for the owner to fill in.`,
       { fallback: EMPTY, maxTokens: 2000 },
     );
     out = value;

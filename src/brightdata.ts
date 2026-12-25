@@ -340,7 +340,20 @@ export async function bdSerpSearch(
       console.warn(`[bd-serp] ${query.slice(0, 40)} → ${res.status}`);
       return [];
     }
-    const text = (await bodyOrWhy(res, '[bd-serp]', query.slice(0, 40))) || '';
+    let text = (await bodyOrWhy(res, '[bd-serp]', query.slice(0, 40))) || '';
+    // 25 Dec 2026: an empty or non-JSON answer ("redirect location was rejected", "query recently failed") left a
+    // visitor scan with no evidence. Same cure CTO AIPA's search has used since 5 Oct: one paced retry (Bright Data
+    // refuses a just-failed query for 15 s).
+    if (!/^\s*[{[]/.test(text)) {
+      await new Promise((r) => setTimeout(r, 16_000));
+      const again = await fetch(BD_API, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${config.brightDataToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ zone: config.brightDataZone, url, format: 'raw' }),
+        signal: AbortSignal.timeout(45_000),
+      }).catch(() => null);
+      if (again?.ok) text = (await bodyOrWhy(again, '[bd-serp] retry', query.slice(0, 40))) || '';
+    }
     let parsed: any;
     try {
       parsed = JSON.parse(text);
