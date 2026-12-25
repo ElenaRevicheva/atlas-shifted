@@ -680,7 +680,7 @@ function renderGoogle(d,vertical){
   const g=d&&d.google_presence&&d.google_presence[vertical];
   const sites=(g&&g.sites)||[];
   if(!sites.length){ el.textContent=t('googleNone'); return; }
-  el.innerHTML=sites.map(s=>'<div><b>'+esc(s.domain)+'</b> · '+(s.adsEstimate?esc(s.adsEstimate)+' '+t('googleAds'):'0 '+t('googleAds'))+
+  el.innerHTML=sites.map(s=>'<div><b>'+esc(s.domain)+'</b> · '+(s.adsEstimate?esc(s.adsEstimate)+' '+t('googleAds'):(s.creativeUrls||[]).length?t('googleAds'):'0 '+t('googleAds'))+
     ((s.verifiedAdvertisers||[]).length?' · '+t('googleVer')+': '+esc(s.verifiedAdvertisers.slice(0,2).join(', ')):'')+
     ' · <a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+t('googleSee')+'</a></div>').join('');
 }

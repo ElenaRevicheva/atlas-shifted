@@ -140,7 +140,8 @@ export async function bdGoogleTransparency(domain: string, region = 'US'): Promi
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ');
-  const est = text.match(/(~\s?[\d.,]+\s?[KkM]?)\s+ads?\b/);
+  // "~2K ads" for big advertisers, "35 ads" for small ones (25 Dec: seen both).
+  const est = text.match(/(~?\s?\d[\d.,]*\s?[KkM]?)\s+ads?\b/);
   // The advertiser list sits between the format filter and "See all ads": "Name Verified Name Verified …".
   const a = text.indexOf('All formats');
   const b = a >= 0 ? text.indexOf('See all ads', a) : -1;
@@ -151,7 +152,7 @@ export async function bdGoogleTransparency(domain: string, region = 'US'): Promi
           .split(/\bVerified\b/)
           .slice(0, -1) // the piece after the last "Verified" is not a verified name
           .map((s) => s.replace(/arrow_drop_down|videocam|text_fields|image/g, ' ').replace(/\s+/g, ' ').trim())
-          .filter((s) => s.length >= 2 && s.length <= 80)
+          .filter((s, i, all) => s.length >= 2 && s.length <= 80 && all.indexOf(s) === i) // one name per advertiser, not per ad
           .slice(0, 5)
       : [];
   const creativeUrls = [
