@@ -120,7 +120,25 @@ function normalize(out: AnalysisOut, dna: AngleDNA[]): AnalysisOut {
     .filter((w) => w.angle)
     .sort((a, b) => b.confidence - a.confidence);
 
-  // Backfill cluster source URLs from DNA if the model omitted them.
+  // 25 Dec 2026 (Elena: "i do not want a fake product"): a public scan showed advertisers that were never captured,
+  // placeholder ad-library links (?id=1234567890) and 23 "creatives" from a 2-item scan. The model writes the clusters,
+  // so nothing it names counts as evidence unless it is in what was actually captured (dna). Fail-closed.
+  const urlKey = (u: unknown) => String(u || '').trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[/#?]+$/, '');
+  const nameKey = (s: unknown) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const capturedUrls = new Map(dna.filter((d) => d.sourceUrl).map((d) => [urlKey(d.sourceUrl), d.sourceUrl] as const));
+  const capturedNames = dna.map((d) => nameKey(d.advertiser)).filter((n) => n.length >= 3);
+  for (const c of clusters) {
+    c.exampleSourceUrls = c.exampleSourceUrls
+      .map((u) => capturedUrls.get(urlKey(u)))
+      .filter((u): u is string => !!u);
+    c.advertisers = c.advertisers.filter((a) => {
+      const k = nameKey(a);
+      return k.length >= 3 && capturedNames.some((n) => n === k || n.includes(k) || k.includes(n));
+    });
+    c.creativeCount = Math.max(0, Math.min(c.creativeCount, dna.length));
+  }
+
+  // Backfill cluster source URLs from DNA if the model omitted them (or named none that was captured).
   if (dna.length) {
     for (const c of clusters) {
       if (c.exampleSourceUrls.length === 0) {
