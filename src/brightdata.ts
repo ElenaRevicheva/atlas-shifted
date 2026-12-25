@@ -151,7 +151,7 @@ export async function bdGoogleTransparency(domain: string, region = 'US'): Promi
           .slice(a + 'All formats'.length, b)
           .split(/\bVerified\b/)
           .slice(0, -1) // the piece after the last "Verified" is not a verified name
-          .map((s) => s.replace(/arrow_drop_down|videocam|text_fields|image/g, ' ').replace(/\s+/g, ' ').trim())
+          .map((s) => s.replace(/hide_?|Sorry, we.re not able to show you this ad at this time/gi, ' ').replace(/arrow_drop_down|videocam|text_fields|image/g, ' ').replace(/\s+/g, ' ').trim())
           .filter((s, i, all) => s.length >= 2 && s.length <= 80 && all.indexOf(s) === i) // one name per advertiser, not per ad
           .slice(0, 5)
       : [];

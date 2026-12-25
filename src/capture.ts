@@ -267,7 +267,7 @@ async function captureVertical(
 }
 
 // Hosts that are platforms, not the advertiser's own site: Google's library has nothing to say about them.
-const NOT_AN_ADVERTISER = /(^|\.)(facebook\.com|fb\.me|fb\.com|instagram\.com|messenger\.com|whatsapp\.com|wa\.me|youtube\.com|youtu\.be|google\.com|linktr\.ee|skool\.com|bit\.ly|tiktok\.com|apple\.com|play\.google\.com)$/i;
+const NOT_AN_ADVERTISER = /(^|\.)(facebook\.com|fb\.me|fb\.com|instagram\.com|messenger\.com|whatsapp\.com|wa\.me|youtube\.com|youtu\.be|google\.com|g\.page|linktr\.ee|skool\.com|bit\.ly|tiktok\.com|apple\.com|play\.google\.com)$/i;
 const GOOGLE_PRESENCE = join(DATA_DIR, 'google-presence.json');
 const GOOGLE_PER_LANE = Number(process.env.WHITESPACE_GOOGLE_PER_LANE ?? 3);
 
